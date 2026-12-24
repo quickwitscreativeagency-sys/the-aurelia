@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Aurelia — Step Inside</title>
+<meta name="claude:search" content="An interactive property page for The Aurelia, a lakeside residential tower at dusk. You select anywhere on the building, the view zooms in to the middle floor, its windows light up and you fly through the glass to a furnished cutaway plan of that floor. From the plan you step into the living room, kitchen, master suite or guest suites as short film clips, and drag or swipe sideways to look around each room. A one-floor trial of a clickable real estate tower explorer.">
+<meta name="description" content="Select The Aurelia, fly in through the glass, and step into its rooms.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f6efe4;--muted:#c3bcb4;--gold:#d9b27a;--navy:#0c1530;--panel:rgba(11,17,38,.86);--line:rgba(246,239,228,.16);--serif:"Cormorant Garamond",Georgia,serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--navy);color:var(--ink);font-family:"Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#stage,#scene,#rooms,.win{position:fixed;inset:0;width:100%;height:100%}
+#scene{display:block}
+#rooms{pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#rooms.look{pointer-events:auto;cursor:grab}#rooms.look.drag{cursor:grabbing}
+.win{overflow:hidden;opacity:0;visibility:hidden;will-change:opacity,transform}
+.win video{position:absolute;left:50%;top:50%;display:block;max-width:none;pointer-events:none;will-change:transform}
+#hint{position:absolute;left:0;bottom:100%;margin-bottom:12px;display:flex;align-items:center;gap:9px;font-size:13px;color:#e9e0d3;text-shadow:0 1px 3px rgba(0,0,0,.55),0 1px 14px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
+#hint svg{width:24px;height:10px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));stroke:var(--gold);fill:none;stroke-width:1.5}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,12,28,.5),rgba(8,12,28,0) 20%,rgba(8,12,28,0) 62%,rgba(8,12,28,.62))}
+.brand{position:fixed;top:max(24px,env(safe-area-inset-top));left:30px;display:flex;align-items:center;gap:12px;pointer-events:none}
+.brand i{width:30px;height:30px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;color:var(--gold);font:500 14px var(--serif)}
+.brand b{font-weight:400;font-size:16px;letter-spacing:.34em;text-transform:uppercase}
+.ui{opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
+.ui.on{opacity:1;visibility:visible;transition:opacity .55s ease}
+/* tower */
+#intro{position:fixed;left:30px;bottom:max(34px,env(safe-area-inset-bottom));max-width:330px;pointer-events:none}
+#intro h1{font:400 clamp(40px,4.4vw,62px)/1 var(--serif);margin:0 0 12px;text-wrap:balance}
+#intro p{margin:0;font-size:15px;line-height:1.55;color:var(--muted)}
+#tower{position:fixed;left:0;top:0;border:0;padding:0;background:none;-webkit-tap-highlight-color:transparent}
+#tower::before{content:"";position:absolute;left:-18.4%;right:-18.8%;top:91.4%;bottom:0}
+/* plan */
+#panel{position:fixed;right:30px;top:50%;translate:0 -50%;width:310px;padding:26px 26px 22px;background:var(--panel)}
+#panel h2{font:400 38px/1 var(--serif);margin:0 0 8px}
+#panel .sub{font-size:14px;color:var(--muted);line-height:1.5;margin:0 0 18px}
+#panel dl{display:flex;margin:0 0 6px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#panel dl div{flex:1}#panel dl div:first-child{flex:1.3}
+#panel dt{font-size:12px;color:var(--muted);margin-bottom:4px}
+#panel dd{margin:0;font:500 20px/1.1 var(--serif);font-variant-numeric:lining-nums}
+.list{list-style:none;margin:0 0 18px;padding:0}
+.list button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;text-align:left;font-size:15px;border-bottom:1px solid var(--line);transition:color .2s,padding .25s}
+.list button::after{content:"→";color:var(--gold)}
+.list button:hover,.list button.hot{color:#fff;padding-left:6px}
+.btn{min-height:44px;padding:0 18px;background:rgba(246,239,228,.1);font-size:14px;transition:background .2s}
+.btn:hover{background:rgba(246,239,228,.2)}
+.spot{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center}
+.spot i{width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid rgba(12,21,48,.92);box-shadow:0 0 0 1.5px #fff;transition:transform .25s,background .25s}
+.spot span{position:absolute;left:36px;padding:7px 11px;background:var(--panel);font-size:13.5px;white-space:nowrap;opacity:0;translate:-6px 0;transition:opacity .2s,translate .2s;pointer-events:none}
+.spot:hover i,.spot.hot i,.spot:focus-visible i{transform:scale(1.25);background:var(--gold)}
+.spot:hover span,.spot.hot span,.spot:focus-visible span{opacity:1;translate:0 0}
+/* room */
+#room{position:fixed;left:30px;right:30px;bottom:max(28px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;justify-content:space-between;gap:24px;pointer-events:none}
+#room nav{pointer-events:auto}#room .cap{position:relative}
+#room h2{font:400 clamp(34px,3.6vw,52px)/1 var(--serif);margin:0 0 8px;text-shadow:0 1px 24px rgba(0,0,0,.5)}
+#room p{margin:0;font-size:15px;color:#e9e0d3;text-shadow:0 1px 14px rgba(0,0,0,.6)}
+#room nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#room nav .btn{background:var(--panel)}#room nav .btn:hover{background:rgba(28,38,72,.95)}
+#room nav .btn[aria-current=true]{background:var(--ink);color:#141a30}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--navy);transition:opacity .8s,visibility 0s .8s;font:400 24px var(--serif);color:var(--muted)}
+#load.off{opacity:0;visibility:hidden}
+@media(max-width:760px){
+ .brand{left:20px;top:max(18px,env(safe-area-inset-top))}.brand b{font-size:14px}
+ #intro{left:20px;right:20px;bottom:max(26px,env(safe-area-inset-bottom));max-width:none}#intro h1{font-size:42px}
+ #panel{right:0;left:0;bottom:0;top:auto;translate:none;width:auto;padding:22px 20px max(18px,env(safe-area-inset-bottom))}
+ #panel h2{font-size:32px;margin-bottom:4px}#panel .sub{display:none}#panel dl{margin-top:12px;padding:11px 0}
+ .list{margin-bottom:14px}.list button{min-height:44px}#panel .btn{width:100%}
+ #room{left:20px;right:20px;flex-direction:column;align-items:stretch;gap:16px;isolation:isolate}
+ #room::before{content:"";position:absolute;z-index:-1;inset:-110px -20px -60px;background:linear-gradient(180deg,rgba(8,12,28,0),rgba(8,12,28,.5) 42%,rgba(8,12,28,.62))}
+ #room nav{display:grid;grid-template-columns:1fr 1fr;justify-content:stretch}#room nav .back{grid-column:1/-1}
+}
+@media(max-width:760px) and (max-height:700px){#panel dl{display:none}}
+@media(min-width:761px) and (max-height:620px){#panel{padding:18px 20px 16px;width:290px}#panel h2{font-size:28px}#panel .sub,#panel dl{display:none}.list{margin:6px 0 12px}.list button{min-height:40px}#intro h1{font-size:32px;margin-bottom:6px}#room h2{font-size:30px;margin-bottom:4px}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="scene" aria-hidden="true"></canvas></div>
+<div id="rooms" aria-hidden="true"></div>
+<div class="shade"></div>
+<div class="brand"><i>A</i><b>The Aurelia</b></div>
+
+<section id="intro" class="ui"><h1>Step inside the tower</h1><p>Select the building to go in.</p></section>
+<button id="tower" class="ui" aria-label="Step inside the building"></button>
+
+<div id="spots"></div>
+<section id="panel" class="ui" aria-label="Floor 8">
+  <h2>Floor 8</h2><p class="sub">One home across the whole floor, with living, dining and kitchen along the glass.</p>
+  <dl><div><dt>Interior</dt><dd>≈ 240 m²</dd></div><div><dt>Bedrooms</dt><dd>3</dd></div><div><dt>Outlook</dt><dd>Lake</dd></div></dl>
+  <ul class="list" id="list"></ul>
+  <button class="btn" id="toTower">Back to tower</button>
+</section>
+<section id="room" class="ui" aria-live="polite"><div class="cap"><div id="hint" class="ui" aria-hidden="true"><svg viewBox="0 0 30 12"><path d="M6 1 1 6l5 5M1 6h28M24 1l5 5-5 5"/></svg>Drag to look around</div><h2 id="rName"></h2><p id="rFeat"></p></div><nav id="rNav" aria-label="Rooms"></nav></section>
+<div id="load">Opening The Aurelia</div>
+
+<script>
+(function(){
+'use strict';
+/* ---------------- content: swap images or clips here ---------------- */
+var ROOMS=[
+ {id:'living', name:'Living & Dining', feat:'Open to full-height glazing',        clip:'room-living.mp4',  at:[.371,.625], rate:.85},
+ {id:'kitchen',name:'Chef’s Kitchen',  feat:'Stone island and full pantry',       clip:'room-kitchen.mp4', at:[.703,.432], rate:1},
+ {id:'master', name:'Master Suite',    feat:'Walk-in robe and private bath',      clip:'room-master.mp4',  at:[.590,.268], rate:1},
+ {id:'suites', name:'Guest Suites',    feat:'Two bedrooms, each with its own light',clip:'room-suites.mp4',at:[.356,.372], rate:1}
+];
+var FRAMES=32;
+/* everything on the tower is measured in the pixels of the tower image */
+var IMG={w:1672,h:941}, FL={l:622,r:1050,t:426,b:457,cy:443,cx:836};
+var NEAR={x:592,y:196,w:488,h:500}, LIT={x:634,y:428,w:409,h:30,q:4}, TOWER={l:620,r:1050,t:33,b:820}, GLASS={l:630,r:1042,t:429.8,b:457};
+var CUT={ar:1.6}; // shape of the rendered floor frames
+var PANES=[634,671,723,748,795,843,877,916,944,1003,1043];
+
+var $=function(i){return document.getElementById(i)}, cv=$('scene'), g=cv.getContext('2d');
+var quick=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var s={zoom:0,light:0,split:0,dive:0}, room=ROOMS[0], view='load', busy=true, VW=0,VH=0,D=1, dirty=true;
+var im={}, vids={}, plan=null;
+var clamp=function(v,a,b){return v<a?a:v>b?b:v}, mix=function(a,b,t){return a+(b-a)*t};
+var seg=function(v,a,b){return clamp((v-a)/(b-a),0,1)}, ease=function(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2}, out=function(t){return 1-Math.pow(1-t,3)};
+
+function load(n){return new Promise(function(ok,no){var i=new Image();i.onload=function(){ok(i)};i.onerror=no;i.src=n})}
+function mobile(){return VW<=760}
+/* ---------------- layout ---------------- */
+function cam(){ // tower image -> screen
+  var base=Math.max(VW/IMG.w,VH/IMG.h), z=ease(s.zoom);
+  var want=(mobile()?1.3*VW:Math.min(.64*VW,1.12*VH))/(FL.r-FL.l), k=Math.exp(mix(Math.log(base),Math.log(Math.max(want,base)),z));
+  var y0=clamp(IMG.h/2,VH/2/base,IMG.h-VH/2/base), t=base===want?z:(k-base)/((Math.max(want,base)-base)||1);
+  // bring floor 8 to the exact centre of the screen early, then go straight in from there
+  var sy0=VH/2+(FL.cy-y0)*base, sy=mix(sy0,VH/2,easeS(seg(s.zoom,0,.6)));
+  // then keep flying: a slow drift while the windows light, and on through the glass
+  k*=1+.07*easeS(s.light); if(s.split>0)k*=Math.pow(22,fly(s.split));
+  return {k:k,x:VW/2-FL.cx*k,y:sy-FL.cy*k,t:t};
+}
+function easeS(t){return t*t*(3-2*t)}
+function fly(sp){var q=seg(sp,0,.58);return q*q*(1.6-.6*q)}
+function planBox(){ // final cutaway frame on screen
+  var w,cx,cy; if(mobile()){var free=VH-($('panel').offsetHeight||330); w=Math.min(VW*1.17,free*1.55); cx=VW*.5; cy=(free+54)*.5}
+  else {var a=VW-350; w=Math.min(a*1.12,VH*1.02*CUT.ar); cx=a*.5+10; cy=VH*.52}
+  return {w:w,h:w/CUT.ar,cx:cx,cy:cy};
+}
+// where the floor's own middle sits inside the rendered frames (every 4th frame)
+var MIDX=[.5,.511,.522,.533,.534,.529,.524,.518,.514], MIDY=[.433,.452,.46,.468,.478,.489,.497,.506,.511];
+function middle(L,n){var f=n/(FRAMES-1)*8,i=Math.min(7,Math.floor(f));return mix(L[i],L[i+1],f-i)}
+function frameAt(sp){return Math.round(clamp(easeS(seg(sp,.2,.98)),0,1)*(FRAMES-1))}
+function heart(){ // dead centre while flying in; it only moves aside for the panel once you are through
+  var e=planBox(), m=easeS(seg(s.split,.54,1)); return {x:mix(VW/2,e.cx+(MIDX[8]-.5)*e.w,m),y:mix(VH/2,e.cy+(MIDY[8]-.5)*e.h,m)};
+}
+function cutRect(){ // the open floor: waiting behind the glass, then coming up to meet you
+  var e=planBox(), z0=mix(.5,1,out(seg(s.split,.16,1))), w=e.w*z0, h=e.h*z0, o=heart(), n=frameAt(s.split), x=o.x-w*middle(MIDX,n), y=o.y-h*middle(MIDY,n);
+  if(s.dive>0){var q=ease(s.dive),z=1+q*2.6,ax=x+w*room.at[0],ay=y+h*room.at[1],tx=mix(ax,VW*.5,q),ty=mix(ay,VH*.52,q);x=tx-(ax-x)*z;y=ty-(ay-y)*z;w*=z;h*=z}
+  return {x:x,y:y,w:w,h:h};
+}
+/* ---------------- draw ---------------- */
+function put(i,r,c){g.drawImage(i,c.x+r.x*c.k,c.y+r.y*c.k,r.w*c.k,r.h*c.k)}
+function facade(c){ // the building, always whole
+  g.globalAlpha=1; g.drawImage(im.full,c.x,c.y,IMG.w*c.k,IMG.h*c.k); put(im.near,NEAR,c);
+  if(!(s.light>0))return;
+  for(var i=0;i<PANES.length-1;i++){var o=((i*7)%10)/10*.55,a=seg(s.light,o,o+.45);if(!a)continue;var x0=PANES[i],w=PANES[i+1]-x0;g.globalAlpha=a;g.drawImage(im.lit,(x0-LIT.x)*LIT.q,0,w*LIT.q,LIT.h*LIT.q,c.x+x0*c.k,c.y+LIT.y*c.k,w*c.k+.6,LIT.h*c.k)}
+  // light spilling onto the slabs above and below
+  g.globalCompositeOperation='screen';g.globalAlpha=.5*s.light;var yy=c.y+FL.t*c.k,q=g.createLinearGradient(0,yy-12*c.k,0,yy+8*c.k);q.addColorStop(0,'rgba(255,160,70,0)');q.addColorStop(1,'rgba(255,160,70,.75)');g.fillStyle=q;g.fillRect(c.x+626*c.k,yy-12*c.k,420*c.k,13*c.k);
+  yy=c.y+FL.b*c.k;q=g.createLinearGradient(0,yy,0,yy+13*c.k);q.addColorStop(0,'rgba(255,170,90,.55)');q.addColorStop(1,'rgba(255,170,90,0)');g.fillStyle=q;g.fillRect(c.x+624*c.k,yy,424*c.k,13*c.k);g.globalCompositeOperation='source-over';
+}
+// behind the glass the light goes gold, amber, dusk, then the navy the plan sits on (centre, middle, edge)
+var LIGHT=[[0,[255,222,164],[250,190,116],[214,136,70]],[.3,[255,214,150],[236,166,92],[176,100,50]],[.46,[196,116,62],[128,68,42],[66,34,34]],[.62,[74,54,84],[42,34,66],[20,18,42]],[.82,[42,60,116],[22,34,74],[10,17,41]]];
+function light(sp){var i=0;while(i<LIGHT.length-2&&sp>LIGHT[i+1][0])i++;var A=LIGHT[i],B=LIGHT[i+1],f=easeS(seg(sp,A[0],B[0]));return [1,2,3].map(function(n){return 'rgb('+A[n].map(function(v,k){return Math.round(mix(v,B[n][k],f))}).join()+')'})}
+function inside(a,sp){
+  var o=heart(), gr=g.createRadialGradient(o.x,o.y,0,o.x,o.y,Math.max(VW,VH)*.72), l=light(sp);
+  gr.addColorStop(0,l[0]);gr.addColorStop(.5,l[1]);gr.addColorStop(1,l[2]);g.globalAlpha=a;g.fillStyle=gr;g.fillRect(0,0,VW,VH);
+  var r=cutRect(), n=frameAt(sp);
+  g.globalAlpha=a*easeS(seg(sp,.26,.46))*(1-seg(s.dive,.55,1)); g.imageSmoothingQuality='high';
+  g.drawImage(sp>=1&&im.fin?im.fin:im.cut[n],r.x,r.y,r.w,r.h);
+}
+function draw(){
+  g.setTransform(D,0,0,D,0,0); g.globalAlpha=1; g.fillStyle='#0c1530'; g.fillRect(0,0,VW,VH);
+  var c=cam(), sp=s.split, gone=easeS(seg(sp,.36,.54));
+  if(gone<1)facade(c);
+  if(sp>0&&gone<1){ // the glass gives way before the walls do
+    var a=easeS(seg(sp,.06,.3)); if(a>0){g.save();g.beginPath();g.rect(c.x+GLASS.l*c.k,c.y+GLASS.t*c.k,(GLASS.r-GLASS.l)*c.k,(GLASS.b-GLASS.t)*c.k);g.clip();inside(a,sp);g.restore()}}
+  if(gone>0)inside(gone,sp);
+  g.globalAlpha=1;
+  // DOM pieces that ride on the picture
+  var b=$('tower').style; b.transform='translate('+(c.x+TOWER.l*c.k)+'px,'+(c.y+TOWER.t*c.k)+'px)'; b.width=(TOWER.r-TOWER.l)*c.k+'px'; b.height=(TOWER.b-TOWER.t)*c.k+'px';
+  if(view==='plan'){var z=cutRect();ROOMS.forEach(function(o){o.spot.style.transform='translate('+(z.x+z.w*o.at[0])+'px,'+(z.y+z.h*o.at[1])+'px)'})}
+}
+function size(){VW=innerWidth;VH=innerHeight;D=Math.min(devicePixelRatio||1,2);cv.width=Math.round(VW*D);cv.height=Math.round(VH*D);dirty=true;fit()}
+addEventListener('resize',size);
+/* ---------------- time ---------------- */
+var tw=[];
+function to(k,v,ms){return new Promise(function(ok){tw.push({k:k,a:s[k],b:v,t0:performance.now(),ms:quick?1:ms,ok:ok})})}
+var wait=function(ms){return new Promise(function(r){setTimeout(r,quick?1:ms)})};
+function step(now){for(var i=tw.length-1;i>=0;i--){var t=tw[i],p=clamp((now-t.t0)/t.ms,0,1);s[t.k]=mix(t.a,t.b,p);dirty=true;if(p>=1){tw.splice(i,1);t.ok()}}if(dirty){dirty=false;draw()}}
+(function loop(now){requestAnimationFrame(loop);if(view!=='load'){now=now||performance.now();step(now);if(view==='room')glide(now)}})();
+/* ---------------- look left and right ---------------- */
+var look={a:0,v:0,max:0,f:1,on:false,x:0,t:0,seen:false};
+function fit(){ // clip size, and how far it can turn before an edge would show
+  var w=Math.max(VW*1.22,VH*1.1*16/9),h=w*9/16,f=w*1.1; look.f=f; look.max=(Math.atan(w/2/f)-Math.atan(VW/2/f))*.96;
+  ROOMS.forEach(function(o){var v=vids[o.id];if(!v)return;v.style.width=w+'px';v.style.height=h+'px';v.style.margin=(-h/2)+'px 0 0 '+(-w/2)+'px';v.parentNode.style.perspective=f+'px'});
+  look.a=clamp(look.a,-look.max,look.max); turn();
+}
+function turn(){vids[room.id].style.transform='translateZ('+look.f+'px) rotateY('+look.a+'rad) translateZ('+(-look.f)+'px)'}
+function glide(now){ var k=clamp((now-(look.g||now))/16.7,0,3); look.g=now; if(look.on||!look.v)return; look.a+=look.v*k; look.v*=Math.pow(.93,k); if(Math.abs(look.a)>=look.max){look.a=clamp(look.a,-look.max,look.max);look.v=0} if(Math.abs(look.v)<.00003)look.v=0; turn(); }
+function nudge(d){look.v=clamp(look.v+d,-.03,.03);seen();if(quick){look.a=clamp(look.a+d*8,-look.max,look.max);look.v=0;turn()}}
+function seen(){look.seen=true;clearTimeout(look.tip);hide($('hint'))}
+(function(){var r=$('rooms');
+  r.addEventListener('pointerdown',function(e){if(view!=='room'||look.on||e.button>0)return;look.on=true;look.id=e.pointerId;look.x=e.clientX;look.t=performance.now();look.v=0;r.classList.add('drag');try{r.setPointerCapture(e.pointerId)}catch(_){}});
+  r.addEventListener('pointermove',function(e){if(!look.on||e.pointerId!==look.id)return;var n=performance.now(),d=-(e.clientX-look.x)/look.f,b=look.a;look.a=clamp(look.a+d,-look.max,look.max);look.v=mix(look.v,(look.a-b)/Math.max(1,n-look.t)*16.7,.5);look.x=e.clientX;look.t=n;if(d)seen();turn()});
+  var end=function(e){if(!look.on||e.pointerId!==look.id)return;look.on=false;r.classList.remove('drag');if(quick||performance.now()-look.t>90)look.v=0};
+  r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end);
+  r.addEventListener('wheel',function(e){if(view==='room'&&Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();look.a=clamp(look.a+e.deltaX/look.f,-look.max,look.max);seen();turn()}},{passive:false});
+})();
+/* ---------------- moves ---------------- */
+function show(){for(var i=0;i<arguments.length;i++)arguments[i].classList.add('on')}
+function hide(){for(var i=0;i<arguments.length;i++)arguments[i].classList.remove('on')}
+var spots=function(on){ROOMS.forEach(function(o){o.spot.classList.toggle('on',on)})};
+async function openFloor(){ if(busy||view!=='tower')return; busy=true; hide($('intro'),$('tower'));
+  prefetch(); to('zoom',1,1300); await wait(700); await to('light',1,1000); await plan;
+  view='plan'; await to('split',1,2000); spots(true); show($('panel')); busy=false; }
+async function closeFloor(){ if(busy||view!=='plan')return; busy=true; spots(false); hide($('panel')); await to('split',0,1500); view='tower';
+  to('light',0,600); await to('zoom',0,1100); show($('intro'),$('tower')); $('tower').focus({preventScroll:true}); busy=false; }
+var top_=1; function start(o){var v=vids[o.id];look.a=0;look.v=0;look.on=false;turn();v.parentNode.style.zIndex=++top_;v.playbackRate=o.rate;try{v.currentTime=0}catch(e){}var p=v.play();if(p&&p.catch)p.catch(function(){});return v}
+function reveal(vid,on,ms){var v=vid.parentNode;v.style.transition='none';v.style.visibility='visible';v.style.opacity=on?0:1;v.style.transform=on?'scale(1.1)':'none';v.offsetWidth;v.style.transition='opacity '+ms+'ms ease, transform '+(ms*1.7)+'ms cubic-bezier(.2,.7,.2,1)';v.style.opacity=on?1:0;v.style.transform=on?'none':'scale(1.06)';if(!on)setTimeout(function(){v.style.visibility='hidden';vid.pause()},ms)}
+function label(o){$('rName').textContent=o.name;$('rFeat').textContent=o.feat;[].forEach.call($('rNav').querySelectorAll('[data-r]'),function(b){b.setAttribute('aria-current',b.dataset.r===o.id)})}
+async function enter(o){ if(busy||view!=='plan')return; busy=true; room=o; spots(false); hide($('panel')); label(o); var v=start(o);
+  var d=to('dive',1,1150); await wait(480); reveal(v,true,quick?1:620); await d; view='room'; show($('room')); $('rooms').classList.add('look'); if(!look.seen){show($('hint'));look.tip=setTimeout(seen,4200)} busy=false; }
+async function leave(){ if(busy||view!=='room')return; busy=true; clearTimeout(look.tip); hide($('room'),$('hint')); $('rooms').classList.remove('look'); reveal(vids[room.id],false,quick?1:600); await wait(120); await to('dive',0,1000); view='plan'; dirty=true; await wait(20); spots(true); show($('panel')); busy=false; }
+async function swap(o){ if(busy||view!=='room'||o===room)return; busy=true; var old=vids[room.id]; room=o; label(o); var v=start(o); reveal(v,true,quick?1:700); await wait(720); old.parentNode.style.visibility='hidden'; old.parentNode.style.opacity=0; old.pause(); busy=false; }
+/* clips load as blobs so they start instantly and play on any host */
+var asked=false; function prefetch(){ if(asked)return; asked=true; ROOMS.reduce(function(p,o){return p.then(function(){return fetch(o.clip).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){if(vids[o.id].paused)vids[o.id].src=URL.createObjectURL(b)}).catch(function(){})})},Promise.resolve()) }
+/* ---------------- build ---------------- */
+ROOMS.forEach(function(o){
+  var v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.preload='none';v.src=o.clip;var win=document.createElement('div');win.className='win';win.appendChild(v);$('rooms').appendChild(win);vids[o.id]=v;
+  var b=document.createElement('button');b.className='spot ui';b.setAttribute('aria-label','Step into '+o.name);b.innerHTML='<i></i><span>'+o.name+'</span>';b.onclick=function(){enter(o)};$('spots').appendChild(b);o.spot=b;
+  var li=document.createElement('li'),l=document.createElement('button');l.textContent=o.name;l.onclick=function(){enter(o)};li.appendChild(l);$('list').appendChild(li);
+  var hot=function(on){return function(){b.classList.toggle('hot',on);l.classList.toggle('hot',on)}};[b,l].forEach(function(e){e.addEventListener('pointerenter',hot(true));e.addEventListener('pointerleave',hot(false))});
+  var n=document.createElement('button');n.className='btn';n.dataset.r=o.id;n.textContent=o.name;n.onclick=function(){swap(o)};$('rNav').appendChild(n);
+});
+(function(){var b=document.createElement('button');b.className='btn back';b.textContent='Back to floor plan';b.onclick=leave;$('rNav').insertBefore(b,$('rNav').firstChild)})();
+$('tower').onclick=openFloor;$('toTower').onclick=closeFloor;
+addEventListener('keydown',function(e){if(view==='room'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();nudge(e.key==='ArrowLeft'?-.006:.006)}if(e.key==='Escape'){if(view==='room')leave();else closeFloor()}});
+window.__aurelia={get view(){return view},get busy(){return busy},s:s,look:look,at:function(){var c=cam(),r=cutRect(),n=frameAt(s.split);return {floor:[c.x+(GLASS.l+GLASS.r)/2*c.k-VW/2,c.y+(GLASS.t+GLASS.b)/2*c.k-VH/2],plan:[r.x+r.w*middle(MIDX,n)-VW/2,r.y+r.h*middle(MIDY,n)-VH/2]}},redraw:function(){dirty=true}};
+
+var names=[];for(var i=0;i<FRAMES;i++)names.push('cut-'+(i<10?'0':'')+i+'.webp');
+size();
+function fail(){$('load').textContent='The images did not load. Refresh to try again.';$('load').classList.remove('off')}
+Promise.all(['tw-full','tw-near','tw-lit'].map(function(n){return load(n+'.webp')})).then(function(a){
+  im.full=a[0];im.near=a[1];im.lit=a[2];view='tower';dirty=true;busy=false;$('load').classList.add('off');show($('intro'),$('tower'));
+  plan=Promise.all([load('cut-final.webp')].concat(names.map(load))).then(function(b){im.fin=b[0];im.cut=b.slice(1);
+    // decode ahead of time, a few at a time, so the slide-out never stutters
+    im.cut.concat(im.fin).reduce(function(p,i){return p.then(function(){return i.decode?i.decode().catch(function(){}):0})},Promise.resolve()); setTimeout(prefetch,400)});
+  plan.catch(fail);
+}).catch(fail);
+})();
+</script>
+</body>
+</html>
